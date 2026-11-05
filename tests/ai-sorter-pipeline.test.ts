@@ -373,3 +373,110 @@ test('runAiSorterPipeline only requests remaining capacity when some backlog alr
 	// plus one extra result used only to detect high-volume overflow.
 	assert.equal(requestedLimit, 2);
 });
+
+const withActionsPageProperty = (
+	value: string | null,
+	run: () => void
+): void => {
+	const original = Object.getOwnPropertyDescriptor(
+		globalThis,
+		'PropertiesService'
+	);
+	Object.defineProperty(globalThis, 'PropertiesService', {
+		configurable: true,
+		value: {
+			getScriptProperties: () => ({
+				getProperty: (key: string) =>
+					key === 'ACTIONS_PAGE_URL' ? value : null,
+			}),
+		},
+	});
+	try {
+		run();
+	} finally {
+		if (original) {
+			Object.defineProperty(globalThis, 'PropertiesService', original);
+		} else {
+			Reflect.deleteProperty(globalThis, 'PropertiesService');
+		}
+	}
+};
+
+test('missing triage URL stops the live pipeline before pending queries, processing, or sending', () => {
+	withActionsPageProperty(null, () => {
+		const unexpectedWork = (): never => {
+			assert.fail('Pipeline must stop before doing work');
+		};
+		assert.throws(
+			() =>
+				runAiSorterPipeline({
+					dryRun: false,
+					dailyLimit: 1,
+					pendingCountProvider: { countPending: unexpectedWork },
+					search: unexpectedWork,
+					geminiClient: new GeminiClient({
+						apiKey: 'test-key',
+						model: 'test-model',
+						transport: { fetch: unexpectedWork },
+					}),
+					storageProvider: {
+						getStorageUsed: unexpectedWork,
+						getStorageLimit: unexpectedWork,
+					},
+					recipient: 'owner@example.com',
+					emailSender: { sendEmail: unexpectedWork },
+				}),
+			/ACTIONS_PAGE_URL is required/
+		);
+	});
+});
+
+for (const pendingCount of [0, 2]) {
+	test(`configured triage URL reaches plain-text and HTML digest (backlog: ${pendingCount})`, () => {
+		const url = 'https://script.google.com/macros/s/configured-deployment/exec';
+		withActionsPageProperty(url, () => {
+			let sendCount = 0;
+			runAiSorterPipeline({
+				dryRun: true,
+				dailyLimit: 2,
+				pendingCountProvider: { countPending: () => pendingCount },
+				search: (query) =>
+					query === CASCADE_QUERIES.unreadInbox
+						? [
+								createMockThread(
+									'thread-1',
+									'Newsletter',
+									'news@example.com',
+									'Updates'
+								),
+							]
+						: [],
+				geminiClient: new GeminiClient({
+					apiKey: 'test-key',
+					model: 'test-model',
+					transport: createMockGeminiTransport([
+						{
+							id: 'email-001',
+							category: 'triage/newsletters',
+							timeSensitive: false,
+							actionRequired: false,
+							summary: 'News update',
+							highlights: [],
+							keyDetail: '',
+						},
+					]),
+				}),
+				storageProvider: { getStorageUsed: () => 0, getStorageLimit: () => 0 },
+				recipient: 'owner@example.com',
+				emailSender: {
+					sendEmail: (_recipient, _subject, body, options) => {
+						sendCount += 1;
+						assert.ok(body.includes(`: ${url}`));
+						assert.ok(options?.htmlBody?.includes(`href="${url}"`));
+					},
+				},
+			});
+			assert.equal(sendCount, 1);
+		});
+	});
+}

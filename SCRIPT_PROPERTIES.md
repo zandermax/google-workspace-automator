@@ -6,6 +6,14 @@ Do not store secrets in source files or commit them to this repository.
 
 ## AI Email Sorter
 
+`ACTIONS_PAGE_URL` is required for live and dry-run sorting, with no default.
+Set it to the owner-only Web App URL:
+`https://script.google.com/macros/s/<deployment-id>/exec`.
+Surrounding whitespace is trimmed; `/dev`, query parameters, fragments, and
+other hosts or URL shapes are rejected. Missing or invalid configuration stops
+the sorter before processing mail or sending a digest. There is no automatic
+URL discovery fallback. See [Actions Page setup and updates](README.md#actions-page-web-app).
+
 | Property                    | Required | Default             | Accepted value                                              | Effect                                                                                                                                        |
 | --------------------------- | -------- | ------------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `SORTER_DAILY_LIMIT`        | No       | `30`                | Positive whole number                                       | Maximum threads processed in one sorter run. Invalid values use the default. Start conservatively to avoid Apps Script execution-time limits. |

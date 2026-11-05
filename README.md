@@ -299,14 +299,33 @@ If you are working on Drive rules, look under `src/Drive/*` and `src/_s/Drive/*`
 
 The Actions Page is a small Web App that lists all threads carrying the `Digest/Pending-Action` label (linked from the daily digest email) and lets you Archive or Delete a thread directly, which clears the label. It relies on the `webapp` settings already present in `appsscript.json` (`access: "MYSELF"`, `executeAs: "USER_DEPLOYING"`) to restrict access to the deploying account only.
 
-`npm run push` builds and pushes code, but it does **not** create or update a Web App deployment — that's a separate, manual step:
+`npm run push` and the GitHub deployment workflow upload source, but do **not** create or update a versioned Web App deployment.
+
+### First-time setup
+
+After pushing the source, create an owner-only Web App deployment:
 
 ```bash
-cd dist
 clasp deploy
 ```
 
-(or use the Apps Script UI: **Deploy > Manage deployments**). Re-run this after any code change, or the live `/exec` URL will keep serving the old version.
+Alternatively use **Deploy > New deployment > Web app**, executing as yourself with access restricted to yourself. Copy the deployment's `/exec` URL into the required `ACTIONS_PAGE_URL` Script Property under **Project Settings > Script properties**. Confirm that the page opens while signed into the deploying account before running the sorter.
+
+The sorter uses this configured URL for both regular and backlog-only emails. Missing or malformed configuration stops sorting before processing mail or sending a digest; it never falls back to automatic URL discovery. See [Script Properties](SCRIPT_PROPERTIES.md) for accepted values.
+
+### Updating an existing deployment
+
+Keep the existing deployment ID so links in previously sent emails continue working:
+
+```bash
+npm run push
+clasp deployments
+clasp deploy -i <existing-deployment-id>
+```
+
+In the Apps Script UI, use **Deploy > Manage deployments > Edit** on the existing deployment and select a new version. Do not create a replacement deployment for routine updates. Without this versioned deployment update, the live `/exec` URL keeps serving the old version even after source is pushed.
+
+Before rolling out the required-property change to an existing installation, set `ACTIONS_PAGE_URL` to its verified working `/exec` URL. If replacement is unavoidable, update the property and reverify the new URL; links already sent to a deleted deployment cannot be repaired automatically.
 
 After deploying, verify anonymous access is rejected:
 
@@ -314,7 +333,7 @@ After deploying, verify anonymous access is rejected:
 npm run verify:webapp-access -- <deployed-exec-url>
 ```
 
-As a final manual sanity check, open the deployed link in a private/incognito window (or while signed into a different Google account) and confirm access is denied.
+Also open the deployed link in a private/incognito window (or while signed into a different Google account) and confirm access is denied. Anonymous-access checks do not prove authenticated rendering: open it as the deploying user and confirm the triage page renders. Run `dryRunAiSorter` in Apps Script (this sends a digest but does not mutate triaged threads), inspect the actual link destination in that new email, and confirm it exactly matches `ACTIONS_PAGE_URL` and opens successfully. If it differs, check which script project owns the daily trigger.
 
 ---
 

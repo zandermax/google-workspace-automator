@@ -10,36 +10,93 @@ test('getActionsPageUrl returns the URL from the provider', () => {
 	assert.equal(url, 'https://script.google.com/macros/s/abc/exec');
 });
 
-test('getActionsPageUrl throws a clear error when the default provider gets an empty URL from ScriptApp', () => {
-	const globalWithScriptApp = globalThis as unknown as {
-		ScriptApp?: { getService(): { getUrl(): string | null } };
-	};
-	const original = globalWithScriptApp.ScriptApp;
-
-	globalWithScriptApp.ScriptApp = {
-		getService: () => ({ getUrl: () => '' }),
-	};
-
-	try {
-		assert.throws(() => getActionsPageUrl(), /no URL/);
-	} finally {
-		globalWithScriptApp.ScriptApp = original;
+const withGlobals = (
+	values: Record<string, unknown>,
+	run: () => void
+): void => {
+	const originals = Object.keys(values).map(
+		(key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)] as const
+	);
+	for (const [key, value] of Object.entries(values)) {
+		Object.defineProperty(globalThis, key, {
+			configurable: true,
+			writable: true,
+			value,
+		});
 	}
+	try {
+		run();
+	} finally {
+		for (const [key, descriptor] of originals) {
+			if (descriptor) {
+				Object.defineProperty(globalThis, key, descriptor);
+			} else {
+				Reflect.deleteProperty(globalThis, key);
+			}
+		}
+	}
+};
+
+const propertiesService = (value: string | null) => ({
+	getScriptProperties: () => ({
+		getProperty: (key: string) => {
+			assert.equal(key, 'ACTIONS_PAGE_URL');
+			return value;
+		},
+	}),
 });
 
-test('default provider throws a clear error when ScriptApp.getService().getUrl() returns null', () => {
-	const globalWithScriptApp = globalThis as unknown as {
-		ScriptApp?: { getService(): { getUrl(): string | null } };
-	};
-	const original = globalWithScriptApp.ScriptApp;
-
-	globalWithScriptApp.ScriptApp = {
-		getService: () => ({ getUrl: () => null }),
-	};
-
-	try {
-		assert.throws(() => getActionsPageUrl(), /has the Web App been deployed yet/);
-	} finally {
-		globalWithScriptApp.ScriptApp = original;
-	}
+test('default provider uses the configured URL, trims whitespace, and ignores ScriptApp', () => {
+	const url = 'https://script.google.com/macros/s/configured-id_123/exec';
+	withGlobals(
+		{
+			PropertiesService: propertiesService(` \n${url}\t `),
+			ScriptApp: {
+				getService: () => {
+					throw new Error('Must not discover a URL');
+				},
+			},
+		},
+		() => assert.equal(getActionsPageUrl(), url)
+	);
 });
+
+test('default provider fails explicitly when PropertiesService is unavailable', () => {
+	withGlobals({ PropertiesService: undefined }, () => {
+		assert.throws(
+			() => getActionsPageUrl(),
+			/PropertiesService.*ACTIONS_PAGE_URL/
+		);
+	});
+});
+
+for (const value of [null, '', ' \n\t ']) {
+	test(`default provider rejects missing configuration: ${JSON.stringify(value)}`, () => {
+		withGlobals({ PropertiesService: propertiesService(value) }, () => {
+			assert.throws(
+				() => getActionsPageUrl(),
+				/ACTIONS_PAGE_URL is required.*Project Settings/
+			);
+		});
+	});
+}
+
+for (const value of [
+	'https://script.google.com/macros/s/id/dev',
+	'http://script.google.com/macros/s/id/exec',
+	'https://script.google.com.evil.example/macros/s/id/exec',
+	'https://example.com/macros/s/id/exec',
+	'https://script.google.com/macros/s//exec',
+	'https://script.google.com/macros/s/id/exec?test=1',
+	'https://script.google.com/macros/s/id/exec#fragment',
+	'https://script.google.com/macros/s/id/exec/extra',
+]) {
+	test(`default provider rejects invalid URL: ${value}`, () => {
+		withGlobals({ PropertiesService: propertiesService(value) }, () => {
+			assert.throws(
+				() => getActionsPageUrl(),
+				/ACTIONS_PAGE_URL is invalid.*Project Settings/
+			);
+		});
+	});
+}
