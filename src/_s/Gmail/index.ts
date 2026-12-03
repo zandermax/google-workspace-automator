@@ -2,6 +2,7 @@ const driveTriggerFunctions = ['deleteOldUntitledSpreadsheets'] as const;
 
 const gmailTriggerFunctions = [
 	'aiSorter',
+	'cleanupResolvedTriageSummaries',
 	'deleteBotSmsEmails',
 	'deleteOldInvites',
 	'deleteOldPromos',

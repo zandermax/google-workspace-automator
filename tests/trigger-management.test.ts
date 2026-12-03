@@ -11,6 +11,7 @@ import {
 } from '../src/_t/triggerFactory';
 import { deleteOldInvitesTrigger } from '../src/_t/Gmail/delete-old-invites_trigger';
 import { deleteOldUntitledSsTrigger } from '../src/_t/Drive/delete-old-untitled-ss_trigger';
+import { triageSummaryCleanupTrigger } from '../src/_t/Gmail/triage-summary-cleanup_trigger';
 import { type TriggerFunction } from '../src/_s/Gmail';
 
 interface MockTrigger {
@@ -249,6 +250,25 @@ test('wrapper functions deleteOldInvitesTrigger and deleteOldUntitledSsTrigger i
 			(t) => t.getHandlerFunction() === 'deleteOldUntitledSpreadsheets'
 		).length,
 		1
+	);
+});
+
+test('triageSummaryCleanupTrigger installs a weekly cleanup trigger', () => {
+	const env = setupMockScriptApp();
+
+	const created = triageSummaryCleanupTrigger();
+
+	assert.equal(env.triggers.length, 1);
+	assert.equal(
+		env.triggers[0].getHandlerFunction(),
+		'cleanupResolvedTriageSummaries'
+	);
+	assert.deepEqual(env.triggers[0].schedule, { weeks: 1 });
+	assert.equal(created.getUniqueId(), env.triggers[0].getUniqueId());
+	assert.ok(
+		env.logs.some((log) =>
+			log.includes('Created trigger for cleanupResolvedTriageSummaries')
+		)
 	);
 });
 

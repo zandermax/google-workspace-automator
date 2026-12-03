@@ -4,6 +4,27 @@ Google Apps Script properties configure the deployed automation without a code c
 
 Do not store secrets in source files or commit them to this repository.
 
+## Triage summary cleanup
+
+`TRIAGE_SUMMARY_<thread-id>` entries cache the summary shown for pending triage
+threads. A weekly cleanup removes entries only when the thread no longer has the
+`Digest/Pending-Action` label or is in Trash. It preserves summaries for all
+currently pending threads and never changes emails or unrelated properties.
+Resolved entries removed by cleanup will not be restored if the thread is later
+re-labeled for triage.
+
+To install the weekly trigger, deploy the code, then run
+`triageSummaryCleanupTrigger` once in the Apps Script editor. The function is in
+`_t/Gmail/triage-summary-cleanup_trigger.js`, compiled from
+[triage-summary-cleanup_trigger.ts](./src/_t/Gmail/triage-summary-cleanup_trigger.ts).
+The log should report `Created trigger for cleanupResolvedTriageSummaries`.
+Re-running the function replaces the existing trigger rather than creating a
+duplicate.
+
+Cleanup only removes resolved-thread summaries. If more than 50 threads remain
+pending, their summaries can still exceed the settings editor threshold; moving
+active summaries to another storage system is a separate change.
+
 ## AI Email Sorter
 
 `ACTIONS_PAGE_URL` is required for live and dry-run sorting, with no default.
